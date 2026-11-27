@@ -1,3 +1,4 @@
+import { IMILE_TRACKING_URL, extractImileEvents, fetchImile, isImileDelivered } from "./imile.js";
 const JT_URL = "https://official.jtjms-br.com/official/logisticsTracking/v2/getDetailByWaybillNo";
 const JT_TRACKING_URL = "https://www.jtexpress.com.br/trajectquery?waybillNo=";
 const JADLOG_URL = "https://www.jadlog.com.br/jadlog/rastreio";
@@ -408,6 +409,7 @@ const CARRIERS = {
   jt: { name: "J&T", trackingUrl: JT_TRACKING_URL, fetcher: fetchJt, parser: extractJtEvents, delivered: isDelivered },
   jadlog: { name: "Jadlog", trackingUrl: JADLOG_TRACKING_URL, fetcher: fetchJadlog, parser: extractJadlogEvents, delivered: isJadlogDelivered },
   loggi: { name: "Loggi", trackingUrl: LOGGI_TRACKING_URL, fetcher: fetchLoggi, parser: extractLoggiEvents, delivered: isDelivered },
+  imile: { name: "iMile", trackingUrl: IMILE_TRACKING_URL, fetcher: fetchImile, parser: extractImileEvents, delivered: isImileDelivered },
   correios: { name: "Correios/Sedex", trackingUrl: CORREIOS_TRACKING_URL, fetcher: fetchCorreios, parser: extractCorreiosEvents, delivered: isDelivered },
 };
 
@@ -510,6 +512,7 @@ export function configuredTrackings(env) {
     ["jadlog", parseList(env.JADLOG_CTE), parseLabels(env.JADLOG_LABELS)],
     ["loggi", parseList(env.LOGGI_CODES, true), parseLabels(env.LOGGI_LABELS)],
     ["correios", parseList(env.CORREIOS_CODES, true), parseLabels(env.CORREIOS_LABELS)],
+    ["imile", parseList(env.IMILE_CODES), parseLabels(env.IMILE_LABELS)],
   ];
   return groups.flatMap(([carrier, codes, labels]) => codes.map((code) => ({ carrier, code, label: labels[code] || "" })));
 }

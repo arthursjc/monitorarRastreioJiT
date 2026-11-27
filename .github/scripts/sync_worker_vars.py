@@ -19,6 +19,12 @@ TRACKING_VARIABLES = (
     "CORREIOS_LABELS",
 )
 
+# Podem nao existir no repositorio; sem valor, a transportadora e ignorada.
+OPTIONAL_VARIABLES = (
+    "IMILE_CODES",
+    "IMILE_LABELS",
+)
+
 
 # O GitHub nao aceita Repository Variable vazia; "." e o marcador de "sem valor".
 EMPTY_PLACEHOLDER = "."
@@ -45,8 +51,8 @@ def main() -> None:
     config_path = Path(sys.argv[1])
     config = config_path.read_text(encoding="utf-8")
 
-    for name in TRACKING_VARIABLES:
-        value = json.dumps(variable_value(repository_variables[name]), ensure_ascii=False)
+    for name in TRACKING_VARIABLES + OPTIONAL_VARIABLES:
+        value = json.dumps(variable_value(repository_variables.get(name, "")), ensure_ascii=False)
         pattern = re.compile(rf"^{re.escape(name)}\s*=.*$", re.MULTILINE)
         config, replacements = pattern.subn(f"{name} = {value}", config)
         if replacements != 1:
@@ -57,7 +63,7 @@ def main() -> None:
     with config_path.open("w", encoding="utf-8", newline="\n") as config_file:
         config_file.write(config)
 
-    print("Variaveis de rastreio sincronizadas: " + ", ".join(TRACKING_VARIABLES))
+    print("Variaveis de rastreio sincronizadas: " + ", ".join(TRACKING_VARIABLES + OPTIONAL_VARIABLES))
 
 
 if __name__ == "__main__":

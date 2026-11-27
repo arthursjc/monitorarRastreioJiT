@@ -1,6 +1,6 @@
 # jt-monitor
 
-Monitora encomendas J&T, Jadlog, Loggi e Correios/Sedex a cada hora. A execucao acontece integralmente no Cloudflare Worker, o historico fica no Workers KV e os alertas sao enviados ao WhatsApp pela Green API.
+Monitora encomendas J&T, Jadlog, Loggi, iMile e Correios/Sedex a cada hora. A execucao acontece integralmente no Cloudflare Worker, o historico fica no Workers KV e os alertas sao enviados ao WhatsApp pela Green API.
 
 O GitHub nao executa rastreios. Ele guarda o codigo, roda os testes e publica uma nova versao do Worker quando a pasta `worker/` muda na branch `main`.
 
@@ -28,9 +28,11 @@ LOGGI_CODES = "codigo-loggi"
 LOGGI_LABELS = "codigo-loggi=Pedido Loggi"
 CORREIOS_CODES = "AA123456789BR"
 CORREIOS_LABELS = "AA123456789BR=Pedido Sedex"
+IMILE_CODES = "3320149454620"
+IMILE_LABELS = "3320149454620=Pedido iMile"
 ```
 
-Use os nomes `WAYBILL_NO`, `WAYBILL_LABELS`, `JADLOG_CTE`, `JADLOG_LABELS`, `LOGGI_CODES`, `LOGGI_LABELS`, `CORREIOS_CODES` e `CORREIOS_LABELS`. Listas e apelidos podem ficar vazios; o cron ignora uma transportadora sem codigos.
+Use os nomes `WAYBILL_NO`, `WAYBILL_LABELS`, `JADLOG_CTE`, `JADLOG_LABELS`, `LOGGI_CODES`, `LOGGI_LABELS`, `CORREIOS_CODES`, `CORREIOS_LABELS`, `IMILE_CODES` e `IMILE_LABELS` (as duas da iMile sao opcionais). O valor `.` equivale a vazio, ja que o GitHub nao aceita variavel em branco. Listas e apelidos podem ficar vazios; o cron ignora uma transportadora sem codigos.
 
 Os valores em `worker/wrangler.toml` servem apenas como configuracao para deploy manual/local. No GitHub Actions, eles sao substituidos pelas Repository Variables antes da publicacao.
 
@@ -134,5 +136,6 @@ curl -X POST \
 - J&T e Correios dependem da RapidAPI/PacoteVicio e da cota contratada.
 - Jadlog depende do HTML da consulta publica permanecer compativel.
 - Loggi depende do endpoint publico da SuperFrete.
+- iMile usa a consulta interna da pagina publica www.imile.com/track (sem conta nem chave, sem API oficial) e pode mudar sem aviso; a iMile recusa consultas com menos de ~1s de intervalo, por isso o Worker espera entre elas.
 - Green API depende da sessao de WhatsApp continuar autorizada.
 - Cron Triggers podem ter pequeno atraso em relacao ao minuto configurado.
