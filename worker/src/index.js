@@ -46,7 +46,8 @@ export function parseList(raw, upper = false) {
   return String(raw || "")
     .split(",")
     .map((value) => value.trim())
-    .filter(Boolean)
+    // "." e o marcador de "sem valor" (GitHub nao aceita variavel/secret vazio).
+    .filter((value) => value && value !== ".")
     .map((value) => (upper ? value.toUpperCase() : value));
 }
 

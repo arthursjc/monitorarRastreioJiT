@@ -137,3 +137,9 @@ test("endpoints manuais exigem POST e token", async () => {
 test("limpeza mantém cidade legível e remove sigla", () => {
   assert.equal(cleanText("Chegada", "[SJC] pacote recebido"), "Chegada São José dos Campos pacote recebido");
 });
+
+test("placeholder '.' nas variaveis nao gera rastreio", () => {
+  const env = { WAYBILL_NO: ".", JADLOG_CTE: " . ", LOGGI_CODES: ".", CORREIOS_CODES: "." };
+  assert.deepEqual(configuredTrackings(env), []);
+  assert.equal(configuredTrackings({ WAYBILL_NO: ".,123" }).length, 1);
+});
