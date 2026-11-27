@@ -3,7 +3,6 @@
 // Cloudflare Workers nao tem RSA PKCS#1 v1.5 nem MD5 no WebCrypto, entao ambos sao feitos aqui em BigInt/JS puro.
 
 export const IMILE_URL = "https://www.imile.com/saastms/mobileWeb/track/query";
-export const IMILE_TRACKING_URL = "https://www.imile.com/track?waybillNo=";
 const SALT = "imileTrackQuery2024";
 const RSA_MODULUS_HEX =
   "ddd14f88a359c2df87a016cf006fedee4642da4de9057d9e0a5e4b7b2796f30a0db845796c0e6407d63d28a4ce42783ad844463cbc22f3809d201f2cdbae658d05226fffe23b78d5ad97ac26e78ee57bbeb3cd2cdd9ffcf6380995e4f55dac0dd46b9b8241973a84f56bbb6f5fcf9a22d906811fffe3c10ba8955550bfb21ac06d5f11633663845b1049350bb001ff7259c0889757a70fad068d98cf5abb1fc3c414a9a9bb2b97b8e5e6a570f11819e9cd78fc2e3e90aaeadc1d0f461863329d44dd1d64fd6e4ef885a4d7e987dd1cf58810f2480391131ca6356fe8a67e6e0e49678b0ae8b915e2fc0e8cf8a38acb611c1bd45e1bb77f284c82fa033bf8f983";
@@ -91,18 +90,63 @@ export async function fetchImile(env, waybill) {
   throw new Error("iMile limitou as consultas (HTTP 429)");
 }
 
+const STATUS_PT = {
+  "order creation": "Pedido criado",
+  received: "Recebido",
+  "pick up": "Coletado",
+  "in transit": "Em trânsito",
+  delivery: "Em entrega",
+  delivered: "Entregue",
+};
+
+// Frases da iMile (em ingles) -> portugues. O que nao casar continua em ingles.
+const DESC_PT = [
+  [/^Order submitted, pending to receive\.?$/i, () => "Pedido registrado, aguardando recebimento."],
+  [/^Your order has been received\.?$/i, () => "Seu pedido foi recebido."],
+  [/^Your order has assigned pickup driver\.?$/i, () => "Motorista de coleta designado."],
+  [/^Your order has been picked up\.?$/i, () => "Seu pedido foi coletado."],
+  [/^Your order has arrived at (.+?)\.?$/i, (m) => `Seu pedido chegou em ${m[1]}.`],
+  [/^Your order has been shipped from (.+?)\.?$/i, (m) => `Seu pedido foi enviado de ${m[1]}.`],
+  [/^The driver has arrived at the warehouse\.?$/i, () => "O motorista chegou ao armazém."],
+  [/^Your order has assigned delivery dr[a-z]*r\.?$/i, () => "Motorista de entrega designado."],
+  [/^Our delivery associate is out for delivery\.?$/i, () => "Saiu para entrega."],
+  [/^Your package was received by (.+?)\.(?:\s|$)/i, (m) => `Seu pacote foi recebido por ${m[1]}.`],
+];
+
+export function translateImileDesc(text) {
+  const plain = String(text || "").replace(/[【】]/g, "").trim();
+  for (const [pattern, build] of DESC_PT) {
+    const match = plain.match(pattern);
+    if (match) return build(match);
+  }
+  return plain;
+}
+
+export function translateImileStatus(text) {
+  const status = String(text || "").trim();
+  return STATUS_PT[status.toLowerCase()] || status;
+}
+
+// `key` guarda o texto original em ingles: e ele que identifica o evento no historico salvo
+// (e quem detecta a entrega), para a traducao nao gerar avisos repetidos nem mudar o que ja foi salvo.
 export function extractImileEvents(data) {
   const infos = data?.resultObject?.trackInfos;
   if (!Array.isArray(infos)) return [];
-  return infos.filter((info) => info && typeof info === "object").map((info) => ({
-    time: info.time || "",
-    status: String(info.trackStageTx || "").trim(),
-    desc: String(info.content || "").replace(/^【[^】]*】/, "").trim(),
-    deliveryName: "",
-  }));
+  return infos.filter((info) => info && typeof info === "object").map((info) => {
+    const time = info.time || "";
+    const status = String(info.trackStageTx || "").trim();
+    const desc = String(info.content || "").replace(/^【[^】]*】/, "").trim();
+    return {
+      time,
+      status: translateImileStatus(status),
+      desc: translateImileDesc(desc),
+      deliveryName: "",
+      key: `${time}|${status}|${desc}`,
+    };
+  });
 }
 
-// "Undelivered" nao conta: so "delivered" como palavra inteira.
+// "Undelivered" nao conta: so "delivered" como palavra inteira, no texto original.
 export function isImileDelivered(event) {
-  return /(^|[^a-z])delivered([^a-z]|$)/.test(`${event.status || ""} ${event.desc || ""}`.toLowerCase());
+  return /(^|[^a-z])delivered([^a-z]|$)/.test(String(event.key ?? `${event.status || ""} ${event.desc || ""}`).toLowerCase());
 }

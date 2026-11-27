@@ -1,11 +1,7 @@
-import { IMILE_TRACKING_URL, extractImileEvents, fetchImile, isImileDelivered } from "./imile.js";
+import { extractImileEvents, fetchImile, isImileDelivered } from "./imile.js";
 const JT_URL = "https://official.jtjms-br.com/official/logisticsTracking/v2/getDetailByWaybillNo";
-const JT_TRACKING_URL = "https://www.jtexpress.com.br/trajectquery?waybillNo=";
 const JADLOG_URL = "https://www.jadlog.com.br/jadlog/rastreio";
-const JADLOG_TRACKING_URL = "https://www.jadlog.com.br/jadlog/rastreio?cte=";
 const LOGGI_URL = "https://rastreamento.superfrete.com/public/tracking/";
-const LOGGI_TRACKING_URL = "https://rastreamento.superfrete.com/?code=";
-const CORREIOS_TRACKING_URL = "https://rastreamento.correios.com.br/app/index.php?objeto=";
 const PACOTEVICIO_URL = "https://correios-rastreamento-de-encomendas.p.rapidapi.com/track";
 const PACOTEVICIO_HOST = "correios-rastreamento-de-encomendas.p.rapidapi.com";
 const APP_ID = "3B29A9C5728BF3E1DB0C4D66B79748B7";
@@ -27,7 +23,7 @@ const HUB_MAP = {
 const EMOJI_MAP = [
   [["entregue", "entrega realizada", "pedido entregue", "delivered"], "✅"],
   [["saiu para entrega", "em rota", "retirou", "out for delivery"], "🛵"],
-  [["saída", "saiu", "enviada para"], "📤"],
+  [["saída", "saiu", "enviada para", "enviado de"], "📤"],
   [["chegada", "chegou", "recebido no"], "📍"],
   [["coletado", "coleta", "etiqueta comprada", "postado"], "📦"],
   [["tentativa", "ausente", "nao entregue", "falha", "ocorrencia"], "❌"],
@@ -66,9 +62,9 @@ function normalize(text) {
 }
 
 function pickEmoji(text) {
-  const lower = String(text || "").toLowerCase();
+  const lower = normalize(text);
   for (const [keywords, emoji] of EMOJI_MAP) {
-    if (keywords.some((keyword) => lower.includes(keyword))) return emoji;
+    if (keywords.some((keyword) => lower.includes(normalize(keyword)))) return emoji;
   }
   return "📬";
 }
@@ -120,7 +116,7 @@ function formatDateTime(raw) {
 }
 
 function eventKey(event) {
-  return `${event.time || ""}|${event.status || ""}|${event.desc || ""}`;
+  return event.key ?? `${event.time || ""}|${event.status || ""}|${event.desc || ""}`;
 }
 
 export function diffEvents(oldEvents, newEvents) {
@@ -355,21 +351,20 @@ export function extractCorreiosEvents(data) {
   });
 }
 
-function buildUpdateMessage(carrier, code, label, events, trackingUrl) {
+function buildUpdateMessage(carrier, code, label, events) {
   const lines = [`📦 ${carrier} - ${label || code}`];
   for (const event of events.slice(0, 3)) {
     const text = cleanText(event.status, event.desc);
     lines.push(`\n${pickEmoji(text)} ${formatDateTime(event.time)}\n${text}`);
   }
-  lines.push(`\n🔗 ${trackingUrl}${code}`);
   return lines.join("\n");
 }
 
-function buildDeliveredMessage(carrier, code, label, trackingUrl) {
-  return `✅ ${carrier} - ${label || code}\n\nSua encomenda foi entregue com sucesso! 🎉\n\n🔗 ${trackingUrl}${code}`;
+function buildDeliveredMessage(carrier, code, label) {
+  return `✅ ${carrier} - ${label || code}\n\nSua encomenda foi entregue com sucesso! 🎉`;
 }
 
-function buildInitialMessage(carrier, code, label, events, trackingUrl) {
+function buildInitialMessage(carrier, code, label, events) {
   const lines = [`📦 ${carrier} - ${label || code}`, "\n🔔 Monitoramento iniciado!"];
   const latestEvent = events[0];
   if (latestEvent) {
@@ -378,12 +373,11 @@ function buildInitialMessage(carrier, code, label, events, trackingUrl) {
   } else {
     lines.push("\nAinda não há movimentações disponíveis para esta encomenda.");
   }
-  lines.push(`\n🔗 ${trackingUrl}${code}`);
   return lines.join("\n");
 }
 
-function buildErrorMessage(carrier, code, label, trackingUrl) {
-  return `⚠️ ${carrier} - ${label || code}\n\nFalha ao consultar rastreio por ${MAX_FAIL} vezes seguidas. Verifique manualmente.\n\n🔗 ${trackingUrl}${code}`;
+function buildErrorMessage(carrier, code, label) {
+  return `⚠️ ${carrier} - ${label || code}\n\nFalha ao consultar rastreio por ${MAX_FAIL} vezes seguidas. Verifique manualmente.`;
 }
 
 export async function sendWhatsApp(env, message) {
@@ -406,11 +400,11 @@ export async function sendWhatsApp(env, message) {
 }
 
 const CARRIERS = {
-  jt: { name: "J&T", trackingUrl: JT_TRACKING_URL, fetcher: fetchJt, parser: extractJtEvents, delivered: isDelivered },
-  jadlog: { name: "Jadlog", trackingUrl: JADLOG_TRACKING_URL, fetcher: fetchJadlog, parser: extractJadlogEvents, delivered: isJadlogDelivered },
-  loggi: { name: "Loggi", trackingUrl: LOGGI_TRACKING_URL, fetcher: fetchLoggi, parser: extractLoggiEvents, delivered: isDelivered },
-  imile: { name: "iMile", trackingUrl: IMILE_TRACKING_URL, fetcher: fetchImile, parser: extractImileEvents, delivered: isImileDelivered },
-  correios: { name: "Correios/Sedex", trackingUrl: CORREIOS_TRACKING_URL, fetcher: fetchCorreios, parser: extractCorreiosEvents, delivered: isDelivered },
+  jt: { name: "J&T", fetcher: fetchJt, parser: extractJtEvents, delivered: isDelivered },
+  jadlog: { name: "Jadlog", fetcher: fetchJadlog, parser: extractJadlogEvents, delivered: isJadlogDelivered },
+  loggi: { name: "Loggi", fetcher: fetchLoggi, parser: extractLoggiEvents, delivered: isDelivered },
+  imile: { name: "iMile", fetcher: fetchImile, parser: extractImileEvents, delivered: isImileDelivered },
+  correios: { name: "Correios/Sedex", fetcher: fetchCorreios, parser: extractCorreiosEvents, delivered: isDelivered },
 };
 
 async function loadState(env, carrier, code) {
@@ -443,7 +437,7 @@ async function trackOne(env, carrierId, code, label) {
     await saveState(env, carrierId, code, failedState);
     console.error(`[erro] ${carrierId} ${code}: ${error.message}`);
     if (failCount === MAX_FAIL) {
-      try { await sendWhatsApp(env, buildErrorMessage(carrier.name, code, label, carrier.trackingUrl)); }
+      try { await sendWhatsApp(env, buildErrorMessage(carrier.name, code, label)); }
       catch (notifyError) { console.error(`[erro] alerta de falha ${carrierId} ${code}: ${notifyError.message}`); }
     }
     return { carrier: carrierId, code, status: "error", error: error.message, failCount };
@@ -453,8 +447,8 @@ async function trackOne(env, carrierId, code, label) {
   const deliveredEvent = events.find(carrier.delivered);
   if (!state) {
     const initialMessage = deliveredEvent
-      ? buildDeliveredMessage(carrier.name, code, label, carrier.trackingUrl)
-      : buildInitialMessage(carrier.name, code, label, events, carrier.trackingUrl);
+      ? buildDeliveredMessage(carrier.name, code, label)
+      : buildInitialMessage(carrier.name, code, label, events);
     // Só confirma o histórico depois do WhatsApp. Se o envio falhar, a próxima
     // rodada tenta novamente e o primeiro aviso nunca é perdido.
     await sendWhatsApp(env, initialMessage);
@@ -487,8 +481,8 @@ async function trackOne(env, carrierId, code, label) {
 
   const newDelivery = newEvents.find(carrier.delivered);
   const message = newDelivery
-    ? buildDeliveredMessage(carrier.name, code, label, carrier.trackingUrl)
-    : buildUpdateMessage(carrier.name, code, label, newEvents, carrier.trackingUrl);
+    ? buildDeliveredMessage(carrier.name, code, label)
+    : buildUpdateMessage(carrier.name, code, label, newEvents);
   try {
     await sendWhatsApp(env, message);
   } catch (error) {
