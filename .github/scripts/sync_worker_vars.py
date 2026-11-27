@@ -20,6 +20,15 @@ TRACKING_VARIABLES = (
 )
 
 
+# O GitHub nao aceita Repository Variable vazia; "." e o marcador de "sem valor".
+EMPTY_PLACEHOLDER = "."
+
+
+def variable_value(raw: object) -> str:
+    value = str(raw)
+    return "" if value.strip() == EMPTY_PLACEHOLDER else value
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         raise SystemExit("uso: sync_worker_vars.py CAMINHO_WRANGLER_TOML")
@@ -37,7 +46,7 @@ def main() -> None:
     config = config_path.read_text(encoding="utf-8")
 
     for name in TRACKING_VARIABLES:
-        value = json.dumps(str(repository_variables[name]), ensure_ascii=False)
+        value = json.dumps(variable_value(repository_variables[name]), ensure_ascii=False)
         pattern = re.compile(rf"^{re.escape(name)}\s*=.*$", re.MULTILINE)
         config, replacements = pattern.subn(f"{name} = {value}", config)
         if replacements != 1:
